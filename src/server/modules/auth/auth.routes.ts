@@ -7,6 +7,13 @@ import type { AppEnv } from "@/server/types";
 import { updateProfileSchema } from "@/shared/schemas/auth.schema";
 import { getAuth } from "./auth";
 import { updateUserProfile, type UpdateUserProfileFn } from "./auth.adapter";
+// @strip:tenant:start
+import { extractRequestedTenantIdFromHeaders } from "@/server/middleware/tenant.middleware";
+import {
+  tenantService,
+  type GetMeTenantStateFn,
+} from "@/server/modules/tenant/tenant.service";
+// @strip:tenant:end
 // @strip:rbac:start
 import {
   extractRequestedTenantId,
@@ -18,6 +25,9 @@ import {
 export interface AuthRoutesDeps {
   handleAuthRequest?: (request: Request) => Promise<Response>;
   updateUserProfile?: UpdateUserProfileFn;
+  // @strip:tenant:start
+  getMeTenantState?: GetMeTenantStateFn;
+  // @strip:tenant:end
   // @strip:rbac:start
   getMeRbacState?: GetMeRbacStateFn;
   // @strip:rbac:end
@@ -28,6 +38,10 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}) {
     deps.handleAuthRequest ??
     ((request: Request) => getAuth().handler(request));
   const updateProfile = deps.updateUserProfile ?? updateUserProfile;
+  // @strip:tenant:start
+  const getMeTenantState =
+    deps.getMeTenantState ?? tenantService.getMeTenantState;
+  // @strip:tenant:end
   // @strip:rbac:start
   const getMeRbacState = deps.getMeRbacState ?? rbacService.getMeRbacState;
   // @strip:rbac:end
@@ -54,7 +68,10 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}) {
       }
 
       // @strip:tenant:start
-      // Task 6 wires tenantService.getMeTenantState(...) here.
+      const tenantState = await getMeTenantState(
+        user.id,
+        extractRequestedTenantIdFromHeaders(c.req.raw.headers),
+      );
       // @strip:tenant:end
 
       // @strip:rbac:start
@@ -66,6 +83,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}) {
 
       return c.json({
         user,
+        // @strip:tenant:start
+        ...tenantState,
+        // @strip:tenant:end
         // @strip:rbac:start
         ...rbacState,
         // @strip:rbac:end

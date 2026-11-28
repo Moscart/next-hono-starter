@@ -1125,6 +1125,13 @@ describe("Task 5: Hybrid RBAC backend module, middleware & guards", () => {
         .route(
           "/",
           createAuthRoutes({
+            // @strip:tenant:start
+            getMeTenantState: async () => ({
+              tenants: [],
+              activeTenant: null,
+              membership: null,
+            }),
+            // @strip:tenant:end
             getMeRbacState: service.getMeRbacState,
           }),
         );
@@ -1180,6 +1187,11 @@ describe("Task 5: Hybrid RBAC backend module, middleware & guards", () => {
       expect(disabledRes.status).toBe(200);
       expect(await disabledRes.json()).toEqual({
         user: makeTestUser("u_me", "Ada", "ada@example.com"),
+        // @strip:tenant:start
+        tenants: [],
+        activeTenant: null,
+        membership: null,
+        // @strip:tenant:end
         rbacEnabled: false,
         roles: [],
         permissions: [],

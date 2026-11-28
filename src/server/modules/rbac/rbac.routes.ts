@@ -2,6 +2,9 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono, type Context } from "hono";
 import { AppError, zodErrorHook } from "@/server/errors";
 import { requireAuth } from "@/server/middleware/auth.middleware";
+// @strip:tenant:start
+import { requireTenant } from "@/server/middleware/tenant.middleware";
+// @strip:tenant:end
 import {
   requirePermission,
   requireRbacEnabled,
@@ -76,7 +79,7 @@ export function createRbacRoutes(deps: RbacRoutesDeps = {}) {
       .use("*", requireAuth())
       .use("*", requireRbacEnabled())
       // @strip:tenant:start
-      // Task 6 mounts .use("*", requireTenant()) here.
+      .use("*", requireTenant())
       // @strip:tenant:end
       .get(
         "/roles",

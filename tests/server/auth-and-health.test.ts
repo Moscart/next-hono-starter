@@ -273,6 +273,13 @@ describe("Task 4: health, providers, error handling, auth middleware & proxy", (
               name: input.name,
               image: input.image ? input.image : null,
             }),
+            // @strip:tenant:start
+            getMeTenantState: async () => ({
+              tenants: [],
+              activeTenant: null,
+              membership: null,
+            }),
+            // @strip:tenant:end
             // @strip:rbac:start
             getMeRbacState: async () => ({
               rbacEnabled: true,
@@ -289,6 +296,11 @@ describe("Task 4: health, providers, error handling, auth middleware & proxy", (
       expect(meRes.status).toBe(200);
       expect(await meRes.json()).toEqual({
         user: mockUser,
+        // @strip:tenant:start
+        tenants: [],
+        activeTenant: null,
+        membership: null,
+        // @strip:tenant:end
         // @strip:rbac:start
         rbacEnabled: true,
         roles: [],
