@@ -16,6 +16,7 @@ import {
   validateMarkers,
 } from "../../scripts/lib/strip-engine";
 import { STRIP_MANIFESTS } from "../../scripts/lib/strip-manifest";
+import { shouldCopyEntry } from "../../scripts/verify-strip";
 
 const tempDirs: string[] = [];
 
@@ -604,5 +605,18 @@ describe("stripModuleInDir", () => {
     expect(
       await pathExists(path.join(dir, "tests/scripts/strip-engine.test.ts")),
     ).toBe(true);
+  });
+});
+
+describe("shouldCopyEntry (verify-strip workspace filter)", () => {
+  it("excludes .env and .env.* secret files while keeping .env.example", () => {
+    expect(shouldCopyEntry(".env")).toBe(false);
+    expect(shouldCopyEntry(".env.local")).toBe(false);
+    expect(shouldCopyEntry(".env.production.local")).toBe(false);
+    expect(shouldCopyEntry("nested/.env.test")).toBe(false);
+    expect(shouldCopyEntry(".env.example")).toBe(true);
+    expect(shouldCopyEntry("node_modules")).toBe(false);
+    expect(shouldCopyEntry("node_modules/pkg")).toBe(false);
+    expect(shouldCopyEntry("src/config/env.ts")).toBe(true);
   });
 });

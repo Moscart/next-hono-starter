@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -63,12 +63,18 @@ function WorkspaceSettingsForm({
   const slugId = useId();
   const nameErrorId = useId();
   const confirmDeleteId = useId();
+  const confirmDeleteErrorId = useId();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const confirmDeleteInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(tenant.name);
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmName, setConfirmName] = useState("");
+  const [confirmFieldError, setConfirmFieldError] = useState<string | null>(
+    null,
+  );
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function handleUpdateSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -85,6 +91,7 @@ function WorkspaceSettingsForm({
       setNameError(
         parsed.error.issues[0]?.message ?? "Workspace name is invalid",
       );
+      nameInputRef.current?.focus();
       return;
     }
 
@@ -108,18 +115,21 @@ function WorkspaceSettingsForm({
       return;
     }
 
+    setConfirmFieldError(null);
+    setDeleteError(null);
+
     if (confirmName.trim() !== tenant.name) {
-      setDeleteError(`Type "${tenant.name}" to confirm deletion.`);
+      setConfirmFieldError(`Type "${tenant.name}" to confirm deletion.`);
+      confirmDeleteInputRef.current?.focus();
       return;
     }
-
-    setDeleteError(null);
 
     try {
       await deleteTenant.mutateAsync();
       toast.success(`Deleted workspace "${tenant.name}"`);
       setDeleteOpen(false);
       setConfirmName("");
+      setConfirmFieldError(null);
       router.push("/dashboard");
       router.refresh();
     } catch (error) {
@@ -145,7 +155,7 @@ function WorkspaceSettingsForm({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <form onSubmit={handleUpdateSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleUpdateSubmit} className="space-y-4">
             {formError ? (
               <div
                 role="alert"
@@ -163,6 +173,7 @@ function WorkspaceSettingsForm({
             <div className="space-y-2">
               <Label htmlFor={nameId}>Workspace name</Label>
               <Input
+                ref={nameInputRef}
                 id={nameId}
                 name="name"
                 type="text"
@@ -281,6 +292,7 @@ function WorkspaceSettingsForm({
                 size="sm"
                 onClick={() => {
                   setConfirmName("");
+                  setConfirmFieldError(null);
                   setDeleteError(null);
                   setDeleteOpen(true);
                 }}
@@ -332,6 +344,7 @@ function WorkspaceSettingsForm({
           if (!open && !deleteTenant.isPending) {
             setDeleteOpen(false);
             setConfirmName("");
+            setConfirmFieldError(null);
             setDeleteError(null);
           }
         }}
@@ -346,7 +359,7 @@ function WorkspaceSettingsForm({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleDeleteConfirm} className="space-y-4">
+          <form noValidate onSubmit={handleDeleteConfirm} className="space-y-4">
             {deleteError ? (
               <div
                 role="alert"
@@ -367,18 +380,34 @@ function WorkspaceSettingsForm({
                 confirm
               </Label>
               <Input
+                ref={confirmDeleteInputRef}
                 id={confirmDeleteId}
                 name="confirmWorkspaceName"
                 type="text"
                 required
+                aria-invalid={confirmFieldError ? true : undefined}
+                aria-describedby={
+                  confirmFieldError ? confirmDeleteErrorId : undefined
+                }
                 value={confirmName}
                 onChange={(event) => {
                   setConfirmName(event.target.value);
+                  if (confirmFieldError) {
+                    setConfirmFieldError(null);
+                  }
                   if (deleteError) {
                     setDeleteError(null);
                   }
                 }}
               />
+              {confirmFieldError ? (
+                <p
+                  id={confirmDeleteErrorId}
+                  className="text-xs text-destructive"
+                >
+                  {confirmFieldError}
+                </p>
+              ) : null}
             </div>
 
             <DialogFooter>

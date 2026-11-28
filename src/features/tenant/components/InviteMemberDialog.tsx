@@ -172,6 +172,7 @@ export function InviteMemberDialog({
   const emailErrorId = useId();
   const roleSelectId = useId();
   const inviteLinkId = useId();
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   const [email, setEmail] = useState("");
   // @strip:rbac:start
@@ -246,6 +247,7 @@ export function InviteMemberDialog({
       );
       if (emailIssue) {
         setEmailError(emailIssue.message);
+        emailInputRef.current?.focus();
       } else {
         setFormError(
           parsed.error.issues[0]?.message ??
@@ -341,7 +343,7 @@ export function InviteMemberDialog({
             </DialogFooter>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             {formError ? (
               <div
                 role="alert"
@@ -359,6 +361,7 @@ export function InviteMemberDialog({
             <div className="space-y-2">
               <Label htmlFor={emailId}>Email address</Label>
               <Input
+                ref={emailInputRef}
                 id={emailId}
                 name="email"
                 type="email"

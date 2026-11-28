@@ -41,6 +41,58 @@ interface RoleFormDialogProps {
   isOwner?: boolean;
 }
 
+export interface BuildUpdateRolePayloadInput {
+  name: string;
+  description: string;
+  permissions: readonly Permission[];
+}
+
+function haveSamePermissionSet(
+  current: readonly Permission[],
+  next: readonly Permission[],
+): boolean {
+  const currentSet = new Set(current);
+  const nextSet = new Set(next);
+  if (currentSet.size !== nextSet.size) {
+    return false;
+  }
+  for (const permission of currentSet) {
+    if (!nextSet.has(permission)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Builds an `updateRoleSchema`-compatible payload, omitting `permissions` when
+ * the edited permission set matches `role.permissions`.
+ */
+export function buildUpdateRolePayload(
+  role: { permissions: readonly Permission[] },
+  { name, description, permissions }: BuildUpdateRolePayloadInput,
+): {
+  name: string;
+  description: string | null;
+  permissions?: Permission[];
+} {
+  const trimmedDescription = description.trim();
+  const payload: {
+    name: string;
+    description: string | null;
+    permissions?: Permission[];
+  } = {
+    name,
+    description: trimmedDescription === "" ? null : trimmedDescription,
+  };
+
+  if (!haveSamePermissionSet(role.permissions, permissions)) {
+    payload.permissions = [...permissions];
+  }
+
+  return payload;
+}
+
 interface RoleFormContentProps {
   role?: RbacRoleItem | null;
   heldPermissions: readonly Permission[];
@@ -119,39 +171,44 @@ function RoleFormContent({
     }
   }
 
+  function applyValidationIssues(
+    issues: readonly { path: readonly PropertyKey[]; message: string }[],
+  ) {
+    const nextErrors: { name?: string; description?: string } = {};
+    for (const issue of issues) {
+      const key = issue.path[0];
+      if (key === "name" && !nextErrors.name) {
+        nextErrors.name = issue.message;
+      } else if (key === "description" && !nextErrors.description) {
+        nextErrors.description = issue.message;
+      }
+    }
+    setFieldErrors(nextErrors);
+    if (nextErrors.name) {
+      nameInputRef.current?.focus();
+    } else if (nextErrors.description) {
+      descriptionInputRef.current?.focus();
+    } else {
+      setFormError(issues[0]?.message ?? "Please check your role input.");
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFieldErrors({});
     setFormError(null);
 
     if (isEditing && role) {
-      const trimmedDescription = description.trim();
-      const parsed = updateRoleSchema.safeParse({
-        name,
-        description: trimmedDescription === "" ? null : trimmedDescription,
-        permissions: selectedPermissions,
-      });
+      const parsed = updateRoleSchema.safeParse(
+        buildUpdateRolePayload(role, {
+          name,
+          description,
+          permissions: selectedPermissions,
+        }),
+      );
 
       if (!parsed.success) {
-        const nextErrors: { name?: string; description?: string } = {};
-        for (const issue of parsed.error.issues) {
-          const key = issue.path[0];
-          if (key === "name" && !nextErrors.name) {
-            nextErrors.name = issue.message;
-          } else if (key === "description" && !nextErrors.description) {
-            nextErrors.description = issue.message;
-          }
-        }
-        setFieldErrors(nextErrors);
-        if (nextErrors.name) {
-          nameInputRef.current?.focus();
-        } else if (nextErrors.description) {
-          descriptionInputRef.current?.focus();
-        } else {
-          setFormError(
-            parsed.error.issues[0]?.message ?? "Please check your role input.",
-          );
-        }
+        applyValidationIssues(parsed.error.issues);
         return;
       }
 
@@ -181,25 +238,7 @@ function RoleFormContent({
     });
 
     if (!parsed.success) {
-      const nextErrors: { name?: string; description?: string } = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0];
-        if (key === "name" && !nextErrors.name) {
-          nextErrors.name = issue.message;
-        } else if (key === "description" && !nextErrors.description) {
-          nextErrors.description = issue.message;
-        }
-      }
-      setFieldErrors(nextErrors);
-      if (nextErrors.name) {
-        nameInputRef.current?.focus();
-      } else if (nextErrors.description) {
-        descriptionInputRef.current?.focus();
-      } else {
-        setFormError(
-          parsed.error.issues[0]?.message ?? "Please check your role input.",
-        );
-      }
+      applyValidationIssues(parsed.error.issues);
       return;
     }
 
@@ -218,7 +257,7 @@ function RoleFormContent({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form noValidate onSubmit={handleSubmit} className="space-y-5">
       {formError ? (
         <div
           role="alert"

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -32,6 +32,8 @@ function getInitials(name: string, email: string): string {
 
 function ProfileFormFields({ user }: { user: AuthUser }) {
   const updateProfile = useUpdateProfile();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(user.name);
   const [image, setImage] = useState(user.image ?? "");
@@ -48,7 +50,7 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
 
     const parsed = updateProfileSchema.safeParse({
       name,
-      image,
+      image: image.trim(),
     });
 
     if (!parsed.success) {
@@ -62,6 +64,11 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
         }
       }
       setFieldErrors(nextErrors);
+      if (nextErrors.name) {
+        nameInputRef.current?.focus();
+      } else if (nextErrors.image) {
+        imageInputRef.current?.focus();
+      }
       return;
     }
 
@@ -81,7 +88,7 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
   const previewImage = image.trim() || undefined;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form noValidate onSubmit={handleSubmit} className="space-y-6">
       <div className="flex items-center gap-4">
         <Avatar className="size-14">
           <AvatarImage src={previewImage} alt={name || user.name} />
@@ -125,6 +132,7 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
       <div className="space-y-2">
         <Label htmlFor="profile-name">Full name</Label>
         <Input
+          ref={nameInputRef}
           id="profile-name"
           name="name"
           type="text"
@@ -139,6 +147,9 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
             if (fieldErrors.name) {
               setFieldErrors((prev) => ({ ...prev, name: undefined }));
             }
+            if (formError) {
+              setFormError(null);
+            }
           }}
         />
         {fieldErrors.name ? (
@@ -151,6 +162,7 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
       <div className="space-y-2">
         <Label htmlFor="profile-image">Avatar URL</Label>
         <Input
+          ref={imageInputRef}
           id="profile-image"
           name="image"
           type="url"
@@ -166,6 +178,9 @@ function ProfileFormFields({ user }: { user: AuthUser }) {
             setImage(event.target.value);
             if (fieldErrors.image) {
               setFieldErrors((prev) => ({ ...prev, image: undefined }));
+            }
+            if (formError) {
+              setFormError(null);
             }
           }}
         />

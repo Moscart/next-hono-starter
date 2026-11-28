@@ -72,6 +72,7 @@ function createInMemoryRbacRepository(
   seed: Partial<InMemoryRbacStore> = {},
 ): RbacRepository & { store: InMemoryRbacStore } {
   let seq = 1;
+  let bootstrapQueue: Promise<void> = Promise.resolve();
   const store: InMemoryRbacStore = {
     users: [...(seed.users ?? [])],
     roles: [...(seed.roles ?? [])],
@@ -203,7 +204,9 @@ function createInMemoryRbacRepository(
       // @strip:tenant:fallback
       // const scopeTenantId = undefined;
       // @strip:tenant:end
-      const existing = await repo.findRoleBySlug(input.slug, scopeTenantId);
+      const existing = store.roles.find(
+        (role) => role.slug === input.slug && matchesScope(role, scopeTenantId),
+      );
       if (existing) {
         return existing;
       }
@@ -279,6 +282,29 @@ function createInMemoryRbacRepository(
       //   store.userRoles.push({ userId, roleId });
       // }
       // @strip:tenant:end
+    },
+
+    async assignBootstrapGlobalRole(userId, adminRoleId, memberRoleId) {
+      let resultRole: "admin" | "member" = "member";
+      const run = bootstrapQueue.then(async () => {
+        // Yield a microtask inside the serialized lock to simulate concurrent DB transactions
+        await Promise.resolve();
+        const existingAdmin = store.userRoles.find(
+          (ur) => ur.roleId === adminRoleId,
+        );
+        const shouldAssignAdmin =
+          !existingAdmin || existingAdmin.userId === userId;
+        resultRole = shouldAssignAdmin ? "admin" : "member";
+        const targetRoleId = shouldAssignAdmin ? adminRoleId : memberRoleId;
+        // @strip:tenant:start
+        await repo.assignUserRole(userId, targetRoleId, "global");
+        // @strip:tenant:fallback
+        // await repo.assignUserRole(userId, targetRoleId);
+        // @strip:tenant:end
+      });
+      bootstrapQueue = run.catch(() => undefined);
+      await run;
+      return resultRole;
     },
 
     async userExists(userId) {
@@ -1072,6 +1098,42 @@ describe("Task 5: Hybrid RBAC backend module, middleware & guards", () => {
         ...GLOBAL_MEMBER_PERMISSIONS,
       ]);
       expect(await service.getUserPermissions("u_second")).toEqual([
+        ...GLOBAL_MEMBER_PERMISSIONS,
+      ]);
+    });
+
+    it("bootstrapGlobalUser assigns Admin to the first bootstrap and Member to the second even when 2 users already exist concurrently", async () => {
+      const repo = createInMemoryRbacRepository({
+        users: [
+          {
+            id: "u_concurrent_1",
+            name: "Concurrent One",
+            email: "c1@example.com",
+            image: null,
+          },
+          {
+            id: "u_concurrent_2",
+            name: "Concurrent Two",
+            email: "c2@example.com",
+            image: null,
+          },
+        ],
+      });
+      const service = createRbacService(repo);
+
+      expect(await repo.countUsers()).toBe(2);
+
+      const [firstAssigned, secondAssigned] = await Promise.all([
+        service.bootstrapGlobalUser("u_concurrent_1"),
+        service.bootstrapGlobalUser("u_concurrent_2"),
+      ]);
+
+      expect(firstAssigned.slug).toBe("admin");
+      expect(secondAssigned.slug).toBe("member");
+      expect(await service.getUserPermissions("u_concurrent_1")).toEqual([
+        ...GLOBAL_ADMIN_PERMISSIONS,
+      ]);
+      expect(await service.getUserPermissions("u_concurrent_2")).toEqual([
         ...GLOBAL_MEMBER_PERMISSIONS,
       ]);
     });

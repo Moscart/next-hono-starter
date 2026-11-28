@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ME_QUERY_KEY } from "@/features/auth/hooks";
 import { canAccess } from "@/features/rbac/can-access";
+import { buildUpdateRolePayload } from "@/features/rbac/components/RoleFormDialog";
 import {
   buildAssignUserRolesMutationOptions,
   buildCreateRoleMutationOptions,
@@ -239,5 +240,44 @@ describe("RBAC RPC paths and hooks", () => {
 
       invalidateSpy.mockRestore();
     }
+  });
+
+  it("buildUpdateRolePayload omits permissions when unchanged regardless of order and includes them when changed", () => {
+    const role = {
+      permissions: ["role:read", "user:read"] as const,
+    };
+
+    const unchangedSameOrder = buildUpdateRolePayload(role, {
+      name: "Auditor",
+      description: "  Reads roles and users  ",
+      permissions: ["role:read", "user:read"],
+    });
+    expect(unchangedSameOrder).toEqual({
+      name: "Auditor",
+      description: "Reads roles and users",
+    });
+    expect("permissions" in unchangedSameOrder).toBe(false);
+
+    const unchangedDifferentOrder = buildUpdateRolePayload(role, {
+      name: "Auditor",
+      description: "   ",
+      permissions: ["user:read", "role:read"],
+    });
+    expect(unchangedDifferentOrder).toEqual({
+      name: "Auditor",
+      description: null,
+    });
+    expect("permissions" in unchangedDifferentOrder).toBe(false);
+
+    const changedPermissions = buildUpdateRolePayload(role, {
+      name: "Auditor",
+      description: "",
+      permissions: ["role:read", "role:manage"],
+    });
+    expect(changedPermissions).toEqual({
+      name: "Auditor",
+      description: null,
+      permissions: ["role:read", "role:manage"],
+    });
   });
 });

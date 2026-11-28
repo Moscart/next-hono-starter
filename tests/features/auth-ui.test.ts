@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeCallbackUrl } from "@/features/auth/safe-redirect";
 import { ME_QUERY_KEY } from "@/features/auth/hooks";
+import { validateLoginInput } from "@/features/auth/components/LoginForm";
+import { validateRegisterInput } from "@/features/auth/components/RegisterForm";
 import { apiClient, ApiClientError, unwrapApiResponse } from "@/lib/api-client";
 import { app } from "@/server/app";
 
@@ -120,5 +122,57 @@ describe("apiClient & unwrapApiResponse", () => {
     expect(apiClient.api.health.$path()).toBe("/api/health");
     expect(apiClient.api.me.$path()).toBe("/api/me");
     expect(ME_QUERY_KEY).toEqual(["me"]);
+  });
+});
+
+describe("auth form input validation", () => {
+  it("rejects whitespace-only email and empty password in validateLoginInput", () => {
+    expect(
+      validateLoginInput({ email: "   ", password: "secret" }),
+    ).toMatchObject({ field: "email" });
+    expect(
+      validateLoginInput({ email: "ada@example.com", password: "" }),
+    ).toMatchObject({ field: "password" });
+    expect(
+      validateLoginInput({ email: "ada@example.com", password: "secret" }),
+    ).toBeNull();
+  });
+
+  it("rejects whitespace-only name or email and invalid password in validateRegisterInput", () => {
+    expect(
+      validateRegisterInput({
+        name: "   ",
+        email: "ada@example.com",
+        password: "password123",
+      }),
+    ).toMatchObject({ field: "name" });
+    expect(
+      validateRegisterInput({
+        name: "Ada Lovelace",
+        email: "\t ",
+        password: "password123",
+      }),
+    ).toMatchObject({ field: "email" });
+    expect(
+      validateRegisterInput({
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        password: "",
+      }),
+    ).toMatchObject({ field: "password" });
+    expect(
+      validateRegisterInput({
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        password: "short",
+      }),
+    ).toMatchObject({ field: "password" });
+    expect(
+      validateRegisterInput({
+        name: "Ada Lovelace",
+        email: "ada@example.com",
+        password: "password123",
+      }),
+    ).toBeNull();
   });
 });

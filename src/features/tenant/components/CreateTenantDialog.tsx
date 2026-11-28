@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +41,8 @@ export function CreateTenantDialog({
   const nameErrorId = useId();
   const slugHelpId = useId();
   const slugErrorId = useId();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const slugInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -99,6 +101,11 @@ export function CreateTenantDialog({
         }
       }
       setFieldErrors(nextErrors);
+      if (nextErrors.name) {
+        nameInputRef.current?.focus();
+      } else if (nextErrors.slug) {
+        slugInputRef.current?.focus();
+      }
       return;
     }
 
@@ -129,7 +136,7 @@ export function CreateTenantDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {formError ? (
             <div
               role="alert"
@@ -147,6 +154,7 @@ export function CreateTenantDialog({
           <div className="space-y-2">
             <Label htmlFor={nameId}>Workspace name</Label>
             <Input
+              ref={nameInputRef}
               id={nameId}
               name="name"
               type="text"
@@ -177,6 +185,7 @@ export function CreateTenantDialog({
           <div className="space-y-2">
             <Label htmlFor={slugId}>Workspace slug (optional)</Label>
             <Input
+              ref={slugInputRef}
               id={slugId}
               name="slug"
               type="text"

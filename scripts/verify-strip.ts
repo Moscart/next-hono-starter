@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { findStripMarkers, walkProcessableFiles } from "./lib/strip-engine";
 import {
   SETUP_CLEANUP_PATHS,
@@ -59,6 +60,32 @@ const COPY_EXCLUDE_DIRS = new Set([
   "out",
   "build",
 ]);
+
+/**
+ * Returns whether a workspace-relative path should be copied into temp strip-verification dirs.
+ * Excludes build artifacts, git metadata, and real `.env*` secret files while keeping `.env.example`.
+ */
+export function shouldCopyEntry(relativePath: string): boolean {
+  if (!relativePath || relativePath === ".") {
+    return true;
+  }
+
+  const segments = relativePath.split(/[\\/]/).filter(Boolean);
+  const topSegment = segments[0] ?? "";
+  if (COPY_EXCLUDE_DIRS.has(topSegment)) {
+    return false;
+  }
+
+  const baseName = segments[segments.length - 1] ?? "";
+  if (
+    baseName !== ".env.example" &&
+    (baseName === ".env" || baseName.startsWith(".env."))
+  ) {
+    return false;
+  }
+
+  return true;
+}
 
 interface VerifyOptions {
   runBuild: boolean;
@@ -177,8 +204,7 @@ async function copyWorkspaceForMode(
         return true;
       }
       const rel = path.relative(sourceDir, srcPath);
-      const topSegment = rel.split(path.sep)[0] ?? "";
-      return !COPY_EXCLUDE_DIRS.has(topSegment);
+      return shouldCopyEntry(rel);
     },
   });
 
@@ -331,8 +357,14 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`\nverify:strip failed: ${message}`);
-  process.exitCode = 1;
-});
+const isEntrypoint =
+  typeof process.argv[1] === "string" &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  main().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`\nverify:strip failed: ${message}`);
+    process.exitCode = 1;
+  });
+}

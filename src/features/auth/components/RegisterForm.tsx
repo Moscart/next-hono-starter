@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,47 @@ import { ME_QUERY_KEY } from "@/features/auth/hooks";
 import { sanitizeCallbackUrl } from "@/features/auth/safe-redirect";
 import { OAuthButtons } from "./OAuthButtons";
 
+export interface RegisterValidationError {
+  field: "name" | "email" | "password";
+  message: string;
+}
+
+/**
+ * Validates sign-up input before calling `authClient.signUp.email`, rejecting
+ * whitespace-only names or emails and missing/too-short passwords.
+ */
+export function validateRegisterInput(input: {
+  name: string;
+  email: string;
+  password: string;
+}): RegisterValidationError | null {
+  if (!input.name.trim()) {
+    return {
+      field: "name",
+      message: "Please enter your full name.",
+    };
+  }
+  if (!input.email.trim()) {
+    return {
+      field: "email",
+      message: "Please enter your email address.",
+    };
+  }
+  if (!input.password) {
+    return {
+      field: "password",
+      message: "Please enter a password.",
+    };
+  }
+  if (input.password.length < 8) {
+    return {
+      field: "password",
+      message: "Password must be at least 8 characters.",
+    };
+  }
+  return null;
+}
+
 /**
  * Accessible sign-up form supporting international names, autofill hints, and invite prefill.
  */
@@ -27,11 +68,19 @@ export function RegisterForm() {
   const safeCallbackUrl = sanitizeCallbackUrl(rawCallbackUrl);
   const prefilledEmail = searchParams.get("email") ?? "";
 
+  const errorAlertId = useId();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState(prefilledEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<
+    "name" | "email" | "password" | null
+  >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const loginHref = rawCallbackUrl
@@ -41,6 +90,22 @@ export function RegisterForm() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+    setInvalidField(null);
+
+    const validationError = validateRegisterInput({ name, email, password });
+    if (validationError) {
+      setErrorMessage(validationError.message);
+      setInvalidField(validationError.field);
+      if (validationError.field === "name") {
+        nameInputRef.current?.focus();
+      } else if (validationError.field === "email") {
+        emailInputRef.current?.focus();
+      } else {
+        passwordInputRef.current?.focus();
+      }
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -68,6 +133,16 @@ export function RegisterForm() {
     }
   }
 
+  const isNameInvalid = Boolean(
+    errorMessage && (!invalidField || invalidField === "name"),
+  );
+  const isEmailInvalid = Boolean(
+    errorMessage && (!invalidField || invalidField === "email"),
+  );
+  const isPasswordInvalid = Boolean(
+    errorMessage && (!invalidField || invalidField === "password"),
+  );
+
   return (
     <div className="space-y-6">
       <form
@@ -77,6 +152,7 @@ export function RegisterForm() {
       >
         {errorMessage ? (
           <div
+            id={errorAlertId}
             role="alert"
             aria-live="polite"
             className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
@@ -92,6 +168,7 @@ export function RegisterForm() {
         <div className="space-y-2">
           <Label htmlFor="name">Full name</Label>
           <Input
+            ref={nameInputRef}
             type="text"
             id="name"
             name="name"
@@ -100,12 +177,14 @@ export function RegisterForm() {
             placeholder="Ada Lovelace"
             maxLength={100}
             required
-            aria-invalid={errorMessage ? true : undefined}
+            aria-invalid={isNameInvalid ? true : undefined}
+            aria-describedby={isNameInvalid ? errorAlertId : undefined}
             value={name}
             onChange={(event) => {
               setName(event.target.value);
               if (errorMessage) {
                 setErrorMessage(null);
+                setInvalidField(null);
               }
             }}
           />
@@ -114,6 +193,7 @@ export function RegisterForm() {
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input
+            ref={emailInputRef}
             type="email"
             id="email"
             name="email"
@@ -122,12 +202,14 @@ export function RegisterForm() {
             enterKeyHint="next"
             placeholder="you@example.com"
             required
-            aria-invalid={errorMessage ? true : undefined}
+            aria-invalid={isEmailInvalid ? true : undefined}
+            aria-describedby={isEmailInvalid ? errorAlertId : undefined}
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
               if (errorMessage) {
                 setErrorMessage(null);
+                setInvalidField(null);
               }
             }}
           />
@@ -137,6 +219,7 @@ export function RegisterForm() {
           <Label htmlFor="new-password">Password</Label>
           <div className="relative">
             <Input
+              ref={passwordInputRef}
               type={showPassword ? "text" : "password"}
               id="new-password"
               name="password"
@@ -144,14 +227,19 @@ export function RegisterForm() {
               enterKeyHint="done"
               minLength={8}
               required
-              aria-describedby="password-constraints"
-              aria-invalid={errorMessage ? true : undefined}
+              aria-describedby={
+                isPasswordInvalid
+                  ? `password-constraints ${errorAlertId}`
+                  : "password-constraints"
+              }
+              aria-invalid={isPasswordInvalid ? true : undefined}
               className="pr-11"
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
                 if (errorMessage) {
                   setErrorMessage(null);
+                  setInvalidField(null);
                 }
               }}
             />

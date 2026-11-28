@@ -526,10 +526,12 @@ export function createRbacService(
 
     async bootstrapGlobalUser(userId: string): Promise<RoleWithPermissions> {
       const { adminRole, memberRole } = await service.ensureGlobalSystemRoles();
-      const totalUsers = await repo.countUsers();
-      const assignedRole = totalUsers <= 1 ? adminRole : memberRole;
-      await repo.assignUserRole(userId, assignedRole.id);
-      return assignedRole;
+      const assignedKind = await repo.assignBootstrapGlobalRole(
+        userId,
+        adminRole.id,
+        memberRole.id,
+      );
+      return assignedKind === "admin" ? adminRole : memberRole;
     },
 
     async getMeRbacState(

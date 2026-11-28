@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,6 +14,34 @@ import { ME_QUERY_KEY } from "@/features/auth/hooks";
 import { sanitizeCallbackUrl } from "@/features/auth/safe-redirect";
 import { OAuthButtons } from "./OAuthButtons";
 
+export interface LoginValidationError {
+  field: "email" | "password";
+  message: string;
+}
+
+/**
+ * Validates sign-in input before calling `authClient.signIn.email`, rejecting
+ * whitespace-only emails and empty passwords.
+ */
+export function validateLoginInput(input: {
+  email: string;
+  password: string;
+}): LoginValidationError | null {
+  if (!input.email.trim()) {
+    return {
+      field: "email",
+      message: "Please enter your email address.",
+    };
+  }
+  if (!input.password) {
+    return {
+      field: "password",
+      message: "Please enter your password.",
+    };
+  }
+  return null;
+}
+
 /**
  * Accessible email/password and OAuth sign-in form with safe callback redirection.
  */
@@ -25,10 +53,17 @@ export function LoginForm() {
   const rawCallbackUrl = searchParams.get("callbackUrl");
   const safeCallbackUrl = sanitizeCallbackUrl(rawCallbackUrl);
 
+  const errorAlertId = useId();
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<"email" | "password" | null>(
+    null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const registerHref = rawCallbackUrl
@@ -38,6 +73,20 @@ export function LoginForm() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+    setInvalidField(null);
+
+    const validationError = validateLoginInput({ email, password });
+    if (validationError) {
+      setErrorMessage(validationError.message);
+      setInvalidField(validationError.field);
+      if (validationError.field === "email") {
+        emailInputRef.current?.focus();
+      } else {
+        passwordInputRef.current?.focus();
+      }
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -61,6 +110,13 @@ export function LoginForm() {
     }
   }
 
+  const isEmailInvalid = Boolean(
+    errorMessage && (!invalidField || invalidField === "email"),
+  );
+  const isPasswordInvalid = Boolean(
+    errorMessage && (!invalidField || invalidField === "password"),
+  );
+
   return (
     <div className="space-y-6">
       <form
@@ -70,6 +126,7 @@ export function LoginForm() {
       >
         {errorMessage ? (
           <div
+            id={errorAlertId}
             role="alert"
             aria-live="polite"
             className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
@@ -85,6 +142,7 @@ export function LoginForm() {
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input
+            ref={emailInputRef}
             type="email"
             id="email"
             name="email"
@@ -93,12 +151,14 @@ export function LoginForm() {
             enterKeyHint="next"
             placeholder="you@example.com"
             required
-            aria-invalid={errorMessage ? true : undefined}
+            aria-invalid={isEmailInvalid ? true : undefined}
+            aria-describedby={isEmailInvalid ? errorAlertId : undefined}
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
               if (errorMessage) {
                 setErrorMessage(null);
+                setInvalidField(null);
               }
             }}
           />
@@ -108,19 +168,22 @@ export function LoginForm() {
           <Label htmlFor="current-password">Password</Label>
           <div className="relative">
             <Input
+              ref={passwordInputRef}
               type={showPassword ? "text" : "password"}
               id="current-password"
               name="password"
               autoComplete="current-password"
               enterKeyHint="done"
               required
-              aria-invalid={errorMessage ? true : undefined}
+              aria-invalid={isPasswordInvalid ? true : undefined}
+              aria-describedby={isPasswordInvalid ? errorAlertId : undefined}
               className="pr-11"
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value);
                 if (errorMessage) {
                   setErrorMessage(null);
+                  setInvalidField(null);
                 }
               }}
             />

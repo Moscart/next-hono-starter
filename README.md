@@ -40,7 +40,7 @@ A single-repository, feature-first full-stack boilerplate built on **Next.js 16*
   pnpm run setup
   pnpm run setup -- --name my-app --no-tenant --no-rbac
   ```
-  Supported flags: `--name <pkg>`, `--no-tenant`, `--tenant`, `--no-rbac`, `--rbac`, `--keep-scripts`, `--yes` / `-y`, `--help` / `-h`. By default, `pnpm run setup` updates `"name"` in `package.json`, strips unselected modules, removes setup/strip scripts from `package.json`, and deletes `scripts/`, `tests/scripts`, and `tests/db/schema-and-strip.test.ts` (pass `--keep-scripts` to retain them).
+  Supported flags: `--name <pkg>`, `--no-tenant`, `--tenant`, `--no-rbac`, `--rbac`, `--keep-scripts`, `--yes` / `-y`, `--help` / `-h`. By default, `pnpm run setup` updates `"name"` in `package.json` when prompted interactively or when `--name` is provided in non-interactive mode, strips unselected modules, removes setup/strip scripts from `package.json`, and deletes `scripts/`, `tests/scripts`, and `tests/db/schema-and-strip.test.ts` (pass `--keep-scripts` to retain them).
 - **Targeted Strip Commands:**
   - `pnpm strip:tenant [--keep-scripts] [--dry-run]`
   - `pnpm strip:rbac [--keep-scripts] [--dry-run]`
@@ -111,8 +111,8 @@ All environment variables are documented in `.env.example` and validated by `src
 `src/server/app.ts` exports `app` (`basePath("/api")`) and `AppType` with zero Next.js imports. To run the API as a standalone service (for example on Node via `@hono/node-server` or Bun):
 
 1. Create a standalone entrypoint importing `{ app }` from `./src/server/app` and serve it on your chosen runtime/port.
-2. Add CORS middleware on `app` if the Next.js frontend and standalone API live on different origins, and point `src/lib/api-client.ts` (`hc<AppType>`) and `src/features/auth/auth-client.ts` at the standalone API URL (`NEXT_PUBLIC_APP_URL` / API base URL).
-3. Remove `src/app/api/[[...route]]/route.ts` once requests route directly to the standalone server.
+2. Add CORS middleware on `app` (`credentials: true`, allowing your `NEXT_PUBLIC_APP_URL` origin) if the Next.js frontend and standalone API live on different origins. Keep `NEXT_PUBLIC_APP_URL` for the Next.js frontend, introduce a separate `NEXT_PUBLIC_API_URL` for the standalone API, point `src/lib/api-client.ts` (`hc<AppType>`) and `src/features/auth/auth-client.ts` (`baseURL`) at `NEXT_PUBLIC_API_URL`, and configure Better Auth in `src/server/modules/auth/auth.ts` with `BETTER_AUTH_URL` (the standalone API origin) and `trustedOrigins: [env.NEXT_PUBLIC_APP_URL]`.
+3. Remove `src/app/api/[[...route]]/route.ts` once client requests route directly to the standalone server. Note that Server Component session lookups via `getServerSession()` (`src/features/auth/server.ts`) currently import `@/server/modules/auth/auth.adapter` directly on the Next.js server; adapt `getServerSession()` to forward incoming request cookies to the standalone API if the Next.js server should not access the database directly.
 
 ### Swapping Auth or ORM
 

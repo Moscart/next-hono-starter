@@ -1,6 +1,8 @@
 import { asc, count, desc, eq, inArray } from "drizzle-orm";
 // @strip:tenant:start
 import { and } from "drizzle-orm";
+// @strip:tenant:fallback
+// import { sql } from "drizzle-orm";
 // @strip:tenant:end
 import {
   getDb,
@@ -117,6 +119,11 @@ export interface RbacRepository {
     roleId: string,
     tenantId?: string,
   ): Promise<void>;
+  assignBootstrapGlobalRole(
+    userId: string,
+    adminRoleId: string,
+    memberRoleId: string,
+  ): Promise<"admin" | "member">;
   userExists(userId: string): Promise<boolean>;
   countUsers(): Promise<number>;
   // @strip:tenant:start
@@ -644,6 +651,43 @@ export function createRbacRepository(
       //     roleId,
       //   })
       //   .onConflictDoNothing();
+      // @strip:tenant:end
+    },
+
+    async assignBootstrapGlobalRole(userId, adminRoleId, memberRoleId) {
+      // @strip:tenant:start
+      void userId;
+      void adminRoleId;
+      void memberRoleId;
+      throw AppError.badRequest(
+        "TENANT_REQUIRED",
+        "Global bootstrap role assignment is only available when multi-tenancy is disabled",
+      );
+      // @strip:tenant:fallback
+      // const db = dbProvider();
+      // return db.transaction(async (tx) => {
+      //   await tx.execute(sql`SELECT pg_advisory_xact_lock(948271653)`);
+      //   const [existingAdmin] = await tx
+      //     .select({ userId: userRoles.userId })
+      //     .from(userRoles)
+      //     .where(eq(userRoles.roleId, adminRoleId))
+      //     .limit(1);
+      //
+      //   const shouldAssignAdmin =
+      //     !existingAdmin || existingAdmin.userId === userId;
+      //   const targetRole = shouldAssignAdmin ? "admin" : "member";
+      //   const targetRoleId = shouldAssignAdmin ? adminRoleId : memberRoleId;
+      //
+      //   await tx
+      //     .insert(userRoles)
+      //     .values({
+      //       userId,
+      //       roleId: targetRoleId,
+      //     })
+      //     .onConflictDoNothing();
+      //
+      //   return targetRole;
+      // });
       // @strip:tenant:end
     },
 
