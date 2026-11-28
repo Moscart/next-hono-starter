@@ -54,10 +54,48 @@ A single-repository, feature-first full-stack boilerplate built on **Next.js 16*
 - **pnpm** (`corepack enable pnpm` uses `pnpm@12.23.0` from `package.json`)
 - **Docker** (for local PostgreSQL 17 via `docker-compose.yml`)
 
-## 10-Minute Quick Start
+## Using This Template
+
+### Option 1: Using `create-next-app` (Recommended)
+
+Bootstrap a new project directly from this repository using the Next.js CLI (automatically skips the template's git history, initializes a fresh repo, and installs dependencies):
 
 ```bash
-# 1. Install dependencies
+pnpm create next-app --example "https://github.com/Moscart/next-hono-starter" my-app
+cd my-app
+pnpm run setup
+```
+
+### Option 2: GitHub "Use this template"
+
+1. Go to [Moscart/next-hono-starter](https://github.com/Moscart/next-hono-starter) and click **Use this template** -> **Create a new repository**.
+2. Clone your newly created repository, install dependencies, and run setup:
+
+```bash
+git clone https://github.com/<your-username>/<your-new-repo>.git
+cd <your-new-repo>
+pnpm install
+pnpm run setup
+```
+
+### Option 3: Shallow `git clone`
+
+```bash
+git clone --depth=1 https://github.com/Moscart/next-hono-starter.git my-app
+cd my-app
+rm -rf .git && git init
+pnpm install
+pnpm run setup
+```
+
+> `pnpm run setup` updates `"name"` in `package.json` and strips any modules you don't need before your first commit. Running `pnpm install` after `git init` automatically sets up the Husky git hooks via `"prepare": "husky"`.
+
+## 10-Minute Quick Start
+
+Once you have created or cloned the repository locally:
+
+```bash
+# 1. Install dependencies (skip if already installed via create-next-app)
 pnpm install
 
 # 2. Choose your project mode & package name (optional: pass -- --no-tenant / --no-rbac)
@@ -78,8 +116,6 @@ pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-> If you created the project from a fresh clone, initialize Git and run `pnpm install` so `"prepare": "husky"` installs the `.husky` hooks.
 
 ## Environment, OAuth & Hybrid RBAC
 
