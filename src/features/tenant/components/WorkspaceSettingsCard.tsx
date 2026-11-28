@@ -26,6 +26,10 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/features/auth/hooks";
+// @strip:rbac:start
+import { canAccess } from "@/features/rbac/can-access";
+import { Can } from "@/features/rbac/components/Can";
+// @strip:rbac:end
 import { useDeleteTenant, useUpdateTenant } from "@/features/tenant/hooks";
 import { ApiClientError } from "@/lib/api-client";
 import { updateTenantSchema } from "@/shared/schemas/tenant.schema";
@@ -36,12 +40,18 @@ interface WorkspaceSettingsFormProps {
     name: string;
     slug: string;
   };
+  // @strip:rbac:start
+  isOwner: boolean;
+  // @strip:rbac:end
   canUpdateTenant: boolean;
   canDeleteTenant: boolean;
 }
 
 function WorkspaceSettingsForm({
   tenant,
+  // @strip:rbac:start
+  isOwner,
+  // @strip:rbac:end
   canUpdateTenant,
   canDeleteTenant,
 }: WorkspaceSettingsFormProps) {
@@ -193,6 +203,37 @@ function WorkspaceSettingsForm({
               />
             </div>
 
+            {/* @strip:rbac:start */}
+            <Can
+              permission="tenant:update"
+              allowWhenDisabled={isOwner}
+              fallback={
+                <p className="text-xs text-muted-foreground">
+                  Only authorized workspace administrators can update workspace
+                  settings.
+                </p>
+              }
+            >
+              <Button
+                type="submit"
+                disabled={updateTenant.isPending}
+                aria-busy={updateTenant.isPending}
+              >
+                {updateTenant.isPending ? (
+                  <>
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  "Save changes"
+                )}
+              </Button>
+            </Can>
+            {/* @strip:rbac:fallback */}
+            {/*
             {canUpdateTenant ? (
               <Button
                 type="submit"
@@ -217,8 +258,40 @@ function WorkspaceSettingsForm({
                 settings.
               </p>
             )}
+            */}
+            {/* @strip:rbac:end */}
           </form>
 
+          {/* @strip:rbac:start */}
+          <Can permission="tenant:delete" allowWhenDisabled={isOwner}>
+            <Separator />
+            <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-destructive">
+                  Danger zone
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Permanently delete this workspace, its memberships, and all
+                  pending invitations.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  setConfirmName("");
+                  setDeleteError(null);
+                  setDeleteOpen(true);
+                }}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                <span>Delete workspace</span>
+              </Button>
+            </div>
+          </Can>
+          {/* @strip:rbac:fallback */}
+          {/*
           {canDeleteTenant ? (
             <>
               <Separator />
@@ -248,6 +321,8 @@ function WorkspaceSettingsForm({
               </div>
             </>
           ) : null}
+          */}
+          {/* @strip:rbac:end */}
         </CardContent>
       </Card>
 
@@ -362,10 +437,22 @@ export function WorkspaceSettingsCard() {
   const isOwner = membership.role === "owner";
 
   // @strip:rbac:start
-  const canUpdateTenant =
-    isOwner || (data.rbacEnabled && data.permissions.includes("tenant:update"));
-  const canDeleteTenant =
-    isOwner || (data.rbacEnabled && data.permissions.includes("tenant:delete"));
+  const canUpdateTenant = data.rbacEnabled
+    ? canAccess({
+        rbacEnabled: data.rbacEnabled,
+        permissions: data.permissions,
+        required: "tenant:update",
+        isOwner,
+      })
+    : isOwner;
+  const canDeleteTenant = data.rbacEnabled
+    ? canAccess({
+        rbacEnabled: data.rbacEnabled,
+        permissions: data.permissions,
+        required: "tenant:delete",
+        isOwner,
+      })
+    : isOwner;
   // @strip:rbac:fallback
   // const canUpdateTenant =
   //   isOwner || membership.role === "admin";
@@ -376,6 +463,9 @@ export function WorkspaceSettingsCard() {
     <WorkspaceSettingsForm
       key={`${activeTenant.id}:${activeTenant.name}`}
       tenant={activeTenant}
+      // @strip:rbac:start
+      isOwner={isOwner}
+      // @strip:rbac:end
       canUpdateTenant={canUpdateTenant}
       canDeleteTenant={canDeleteTenant}
     />

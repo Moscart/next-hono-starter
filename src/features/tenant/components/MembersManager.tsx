@@ -50,6 +50,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useMe } from "@/features/auth/hooks";
+// @strip:rbac:start
+import { canAccess } from "@/features/rbac/can-access";
+import { Can } from "@/features/rbac/components/Can";
+// @strip:rbac:end
 import {
   useRemoveMember,
   useRevokeInvitation,
@@ -112,15 +116,34 @@ export function MembersManager() {
   const heldPermissions = me?.permissions ?? [];
   const canReadMembers = Boolean(
     membership &&
-    (isOwner || (rbacEnabled ? heldPermissions.includes("member:read") : true)),
+    canAccess({
+      rbacEnabled,
+      permissions: heldPermissions,
+      required: "member:read",
+      isOwner,
+    }),
   );
   const canInviteMembers = Boolean(
     membership &&
-    (isOwner || (rbacEnabled && heldPermissions.includes("member:invite"))),
+    (rbacEnabled
+      ? canAccess({
+          rbacEnabled,
+          permissions: heldPermissions,
+          required: "member:invite",
+          isOwner,
+        })
+      : isOwner),
   );
   const canRemoveMembers = Boolean(
     membership &&
-    (isOwner || (rbacEnabled && heldPermissions.includes("member:remove"))),
+    (rbacEnabled
+      ? canAccess({
+          rbacEnabled,
+          permissions: heldPermissions,
+          required: "member:remove",
+          isOwner,
+        })
+      : isOwner),
   );
   // @strip:rbac:fallback
   // const canReadMembers = Boolean(membership);
@@ -280,12 +303,23 @@ export function MembersManager() {
               .
             </CardDescription>
           </div>
+          {/* @strip:rbac:start */}
+          <Can permission="member:invite" allowWhenDisabled={isOwner}>
+            <Button type="button" size="sm" onClick={() => setInviteOpen(true)}>
+              <UserPlus className="size-4" aria-hidden="true" />
+              <span>Invite member</span>
+            </Button>
+          </Can>
+          {/* @strip:rbac:fallback */}
+          {/*
           {canInviteMembers ? (
             <Button type="button" size="sm" onClick={() => setInviteOpen(true)}>
               <UserPlus className="size-4" aria-hidden="true" />
               <span>Invite member</span>
             </Button>
           ) : null}
+          */}
+          {/* @strip:rbac:end */}
         </CardHeader>
         <CardContent>
           {membersQuery.isPending ? (
@@ -589,6 +623,17 @@ export function MembersManager() {
         </CardContent>
       </Card>
 
+      {/* @strip:rbac:start */}
+      <Can permission="member:invite" allowWhenDisabled={isOwner}>
+        <InviteMemberDialog
+          tenantId={activeTenant.id}
+          tenantName={activeTenant.name}
+          open={inviteOpen}
+          onOpenChange={setInviteOpen}
+        />
+      </Can>
+      {/* @strip:rbac:fallback */}
+      {/*
       {canInviteMembers ? (
         <InviteMemberDialog
           tenantId={activeTenant.id}
@@ -597,6 +642,8 @@ export function MembersManager() {
           onOpenChange={setInviteOpen}
         />
       ) : null}
+      */}
+      {/* @strip:rbac:end */}
 
       <Dialog
         open={Boolean(memberToRemove)}

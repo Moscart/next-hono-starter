@@ -24,7 +24,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // @strip:rbac:start
   const meQuery = useMe();
-  const showRolesLink = meQuery.data?.rbacEnabled !== false;
+  const showRolesLink = meQuery.data?.rbacEnabled === true;
   // @strip:rbac:end
 
   const isProfileActive = pathname === "/settings";
