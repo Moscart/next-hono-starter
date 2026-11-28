@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { ME_QUERY_KEY } from "@/features/auth/hooks";
 import { apiClient, unwrapApiResponse } from "@/lib/api-client";
@@ -58,6 +63,186 @@ function tenantRequestOptions(tenantId?: string) {
 }
 
 /**
+ * Invalidates workspace-scoped TanStack Query caches and awaits all refetches
+ * so caller navigation sees fresh `/api/me` and workspace state.
+ */
+export function invalidateTenantScopeQueries(
+  queryClient: QueryClient,
+  extraKeys: readonly (readonly unknown[])[] = [],
+): Promise<void[]> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY }),
+    queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY }),
+    queryClient.invalidateQueries({ queryKey: ["tenant"] }),
+    // @strip:rbac:start
+    queryClient.invalidateQueries({ queryKey: ["rbac"] }),
+    // @strip:rbac:end
+    ...extraKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+  ]);
+}
+
+export function buildCreateTenantMutationOptions(queryClient: QueryClient) {
+  return {
+    mutationFn: async (input: CreateTenantInput) =>
+      unwrapApiResponse(await apiClient.api.tenants.$post({ json: input })),
+    onSuccess: () => invalidateTenantScopeQueries(queryClient),
+  };
+}
+
+export function buildSwitchTenantMutationOptions(queryClient: QueryClient) {
+  return {
+    mutationFn: async (tenantId: string) =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.active.$post({ json: { tenantId } }),
+      ),
+    onSuccess: () => invalidateTenantScopeQueries(queryClient),
+  };
+}
+
+export function buildUpdateTenantMutationOptions(
+  queryClient: QueryClient,
+  tenantId?: string,
+) {
+  return {
+    mutationFn: async (input: UpdateTenantInput) =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.current.$patch(
+          { json: input },
+          tenantRequestOptions(tenantId),
+        ),
+      ),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY }),
+      ]),
+  };
+}
+
+export function buildDeleteTenantMutationOptions(
+  queryClient: QueryClient,
+  tenantId?: string,
+) {
+  return {
+    mutationFn: async () =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.current.$delete(
+          undefined,
+          tenantRequestOptions(tenantId),
+        ),
+      ),
+    onSuccess: () => invalidateTenantScopeQueries(queryClient),
+  };
+}
+
+// @strip:rbac:start
+// @strip:rbac:fallback
+// export function buildUpdateMemberRoleMutationOptions(
+//   queryClient: QueryClient,
+//   tenantId?: string,
+// ) {
+//   return {
+//     mutationFn: async (input: { userId: string; role: "admin" | "member" }) =>
+//       unwrapApiResponse(
+//         await apiClient.api.tenants.current.members[":userId"].role.$patch(
+//           {
+//             param: { userId: input.userId },
+//             json: { role: input.role },
+//           },
+//           tenantRequestOptions(tenantId),
+//         ),
+//       ),
+//     onSuccess: () =>
+//       Promise.all([
+//         queryClient.invalidateQueries({
+//           queryKey: TENANT_MEMBERS_QUERY_KEY(tenantId),
+//         }),
+//         queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY }),
+//       ]),
+//   };
+// }
+// @strip:rbac:end
+
+export function buildRemoveMemberMutationOptions(
+  queryClient: QueryClient,
+  tenantId?: string,
+) {
+  return {
+    mutationFn: async (userId: string) =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.current.members[":userId"].$delete(
+          { param: { userId } },
+          tenantRequestOptions(tenantId),
+        ),
+      ),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: TENANT_MEMBERS_QUERY_KEY(tenantId),
+        }),
+        // @strip:rbac:start
+        queryClient.invalidateQueries({ queryKey: ["rbac"] }),
+        // @strip:rbac:end
+      ]),
+  };
+}
+
+export function buildCreateInvitationMutationOptions(
+  queryClient: QueryClient,
+  tenantId?: string,
+) {
+  return {
+    mutationFn: async (input: CreateInvitationInput) =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.current.invitations.$post(
+          { json: input },
+          tenantRequestOptions(tenantId),
+        ),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: TENANT_INVITATIONS_QUERY_KEY(tenantId),
+      }),
+  };
+}
+
+export function buildRevokeInvitationMutationOptions(
+  queryClient: QueryClient,
+  tenantId?: string,
+) {
+  return {
+    mutationFn: async (invitationId: string) =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.current.invitations[
+          ":invitationId"
+        ].$delete({ param: { invitationId } }, tenantRequestOptions(tenantId)),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: TENANT_INVITATIONS_QUERY_KEY(tenantId),
+      }),
+  };
+}
+
+export function buildAcceptInvitationMutationOptions(
+  queryClient: QueryClient,
+  token: string,
+) {
+  return {
+    mutationFn: async () =>
+      unwrapApiResponse(
+        await apiClient.api.tenants.invitations[":token"].accept.$post({
+          param: { token },
+        }),
+      ),
+    onSuccess: () =>
+      invalidateTenantScopeQueries(queryClient, [
+        INVITATION_PREVIEW_QUERY_KEY(token),
+      ]),
+  };
+}
+
+/**
  * Lists all workspaces the current user belongs to via `GET /api/tenants`.
  */
 export function useTenants(enabled = true) {
@@ -73,19 +258,7 @@ export function useTenants(enabled = true) {
  */
 export function useCreateTenant() {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: CreateTenantInput) =>
-      unwrapApiResponse(await apiClient.api.tenants.$post({ json: input })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["tenant"] });
-      // @strip:rbac:start
-      void queryClient.invalidateQueries({ queryKey: ["rbac"] });
-      // @strip:rbac:end
-    },
-  });
+  return useMutation(buildCreateTenantMutationOptions(queryClient));
 }
 
 /**
@@ -93,21 +266,7 @@ export function useCreateTenant() {
  */
 export function useSwitchTenant() {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (tenantId: string) =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.active.$post({ json: { tenantId } }),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["tenant"] });
-      // @strip:rbac:start
-      void queryClient.invalidateQueries({ queryKey: ["rbac"] });
-      // @strip:rbac:end
-    },
-  });
+  return useMutation(buildSwitchTenantMutationOptions(queryClient));
 }
 
 /**
@@ -115,20 +274,7 @@ export function useSwitchTenant() {
  */
 export function useUpdateTenant(tenantId?: string) {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: UpdateTenantInput) =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.current.$patch(
-          { json: input },
-          tenantRequestOptions(tenantId),
-        ),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY });
-    },
-  });
+  return useMutation(buildUpdateTenantMutationOptions(queryClient, tenantId));
 }
 
 /**
@@ -136,24 +282,7 @@ export function useUpdateTenant(tenantId?: string) {
  */
 export function useDeleteTenant(tenantId?: string) {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async () =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.current.$delete(
-          undefined,
-          tenantRequestOptions(tenantId),
-        ),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["tenant"] });
-      // @strip:rbac:start
-      void queryClient.invalidateQueries({ queryKey: ["rbac"] });
-      // @strip:rbac:end
-    },
-  });
+  return useMutation(buildDeleteTenantMutationOptions(queryClient, tenantId));
 }
 
 /**
@@ -180,25 +309,9 @@ export function useTenantMembers(tenantId?: string, enabled = true) {
 //  */
 // export function useUpdateMemberRole(tenantId?: string) {
 //   const queryClient = useQueryClient();
-//
-//   return useMutation({
-//     mutationFn: async (input: { userId: string; role: "admin" | "member" }) =>
-//       unwrapApiResponse(
-//         await apiClient.api.tenants.current.members[":userId"].role.$patch(
-//           {
-//             param: { userId: input.userId },
-//             json: { role: input.role },
-//           },
-//           tenantRequestOptions(tenantId),
-//         ),
-//       ),
-//     onSuccess: () => {
-//       void queryClient.invalidateQueries({
-//         queryKey: TENANT_MEMBERS_QUERY_KEY(tenantId),
-//       });
-//       void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-//     },
-//   });
+//   return useMutation(
+//     buildUpdateMemberRoleMutationOptions(queryClient, tenantId),
+//   );
 // }
 // @strip:rbac:end
 
@@ -207,24 +320,7 @@ export function useTenantMembers(tenantId?: string, enabled = true) {
  */
 export function useRemoveMember(tenantId?: string) {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (userId: string) =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.current.members[":userId"].$delete(
-          { param: { userId } },
-          tenantRequestOptions(tenantId),
-        ),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: TENANT_MEMBERS_QUERY_KEY(tenantId),
-      });
-      // @strip:rbac:start
-      void queryClient.invalidateQueries({ queryKey: ["rbac"] });
-      // @strip:rbac:end
-    },
-  });
+  return useMutation(buildRemoveMemberMutationOptions(queryClient, tenantId));
 }
 
 /**
@@ -257,21 +353,9 @@ export function useTenantInvitations(tenantId?: string, enabled = true) {
  */
 export function useCreateInvitation(tenantId?: string) {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: CreateInvitationInput) =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.current.invitations.$post(
-          { json: input },
-          tenantRequestOptions(tenantId),
-        ),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: TENANT_INVITATIONS_QUERY_KEY(tenantId),
-      });
-    },
-  });
+  return useMutation(
+    buildCreateInvitationMutationOptions(queryClient, tenantId),
+  );
 }
 
 /**
@@ -279,20 +363,9 @@ export function useCreateInvitation(tenantId?: string) {
  */
 export function useRevokeInvitation(tenantId?: string) {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (invitationId: string) =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.current.invitations[
-          ":invitationId"
-        ].$delete({ param: { invitationId } }, tenantRequestOptions(tenantId)),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: TENANT_INVITATIONS_QUERY_KEY(tenantId),
-      });
-    },
-  });
+  return useMutation(
+    buildRevokeInvitationMutationOptions(queryClient, tenantId),
+  );
 }
 
 /**
@@ -316,26 +389,7 @@ export function useInvitationPreview(token: string) {
  */
 export function useAcceptInvitation(token: string) {
   const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async () =>
-      unwrapApiResponse(
-        await apiClient.api.tenants.invitations[":token"].accept.$post({
-          param: { token },
-        }),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: TENANTS_QUERY_KEY });
-      void queryClient.invalidateQueries({
-        queryKey: INVITATION_PREVIEW_QUERY_KEY(token),
-      });
-      void queryClient.invalidateQueries({ queryKey: ["tenant"] });
-      // @strip:rbac:start
-      void queryClient.invalidateQueries({ queryKey: ["rbac"] });
-      // @strip:rbac:end
-    },
-  });
+  return useMutation(buildAcceptInvitationMutationOptions(queryClient, token));
 }
 
 // @strip:rbac:start
