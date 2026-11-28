@@ -1,9 +1,12 @@
 import "dotenv/config";
-import { getPool } from "./index";
+import { getPool, hasPool } from "./index";
+// @strip:rbac:start
+import { ensureGlobalSystemRoles } from "@/server/modules/rbac/rbac.bootstrap";
+// @strip:rbac:end
 
 async function seed(): Promise<void> {
   // @strip:rbac:start
-  // Task 5 wires RBAC bootstrap seeding here.
+  await ensureGlobalSystemRoles();
   // @strip:rbac:end
   console.log("Database seed completed.");
 }
@@ -14,5 +17,7 @@ seed()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await getPool().end();
+    if (hasPool()) {
+      await getPool().end();
+    }
   });

@@ -273,6 +273,13 @@ describe("Task 4: health, providers, error handling, auth middleware & proxy", (
               name: input.name,
               image: input.image ? input.image : null,
             }),
+            // @strip:rbac:start
+            getMeRbacState: async () => ({
+              rbacEnabled: true,
+              roles: [],
+              permissions: [],
+            }),
+            // @strip:rbac:end
           }),
         );
 
@@ -280,7 +287,14 @@ describe("Task 4: health, providers, error handling, auth middleware & proxy", (
         headers: { "x-test-auth": "valid" },
       });
       expect(meRes.status).toBe(200);
-      expect(await meRes.json()).toEqual({ user: mockUser });
+      expect(await meRes.json()).toEqual({
+        user: mockUser,
+        // @strip:rbac:start
+        rbacEnabled: true,
+        roles: [],
+        permissions: [],
+        // @strip:rbac:end
+      });
 
       const patchRes = await authApp.request("/api/me/profile", {
         method: "PATCH",

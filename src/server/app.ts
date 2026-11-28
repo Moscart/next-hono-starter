@@ -2,6 +2,9 @@ import { Hono } from "hono";
 import { handleAppError } from "@/server/errors";
 import { authRoutes } from "@/server/modules/auth/auth.routes";
 import { healthRoutes } from "@/server/modules/health/health.routes";
+// @strip:rbac:start
+import { rbacRoutes } from "@/server/modules/rbac/rbac.routes";
+// @strip:rbac:end
 import type { AppEnv } from "@/server/types";
 
 export const app = new Hono<AppEnv>()
@@ -23,7 +26,7 @@ export const app = new Hono<AppEnv>()
   // Task 6 mounts .route("/tenants", tenantRoutes) here.
   // @strip:tenant:end
   // @strip:rbac:start
-  // Task 5 mounts .route("/rbac", rbacRoutes) here.
+  .route("/rbac", rbacRoutes)
   // @strip:rbac:end
   .route("/health", healthRoutes);
 

@@ -3,6 +3,9 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getAuthProvidersConfig } from "@/config/auth.config";
 import { getEnv, type Env } from "@/config/env";
 import { accounts, getDb, sessions, users, verifications } from "@/db";
+// @strip:rbac:start
+import { bootstrapGlobalUser } from "@/server/modules/rbac/rbac.bootstrap";
+// @strip:rbac:end
 
 function buildSocialProviders(env: Env) {
   const providers = getAuthProvidersConfig(env);
@@ -33,7 +36,15 @@ function createAuth() {
     },
     socialProviders: buildSocialProviders(env),
     // @strip:rbac:start
-    // Task 5 wires Mode 3 first-user RBAC bootstrap (via rbac.bootstrap.ts) inside databaseHooks.user.create.after.
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (user) => {
+            await bootstrapGlobalUser(user.id);
+          },
+        },
+      },
+    },
     // @strip:rbac:end
   });
 }

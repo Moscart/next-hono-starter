@@ -65,6 +65,29 @@ export function getDb(): Database {
 }
 
 /**
+ * Returns true if a PostgreSQL connection pool has already been initialized.
+ */
+export function hasPool(): boolean {
+  return Boolean(cachedPool ?? globalForDb.__nextHonoPgPool);
+}
+
+/**
+ * Closes and clears the cached PostgreSQL pool and Drizzle client if initialized.
+ */
+export async function closePool(): Promise<void> {
+  const existing = cachedPool ?? globalForDb.__nextHonoPgPool;
+  if (!existing) {
+    return;
+  }
+
+  cachedPool = undefined;
+  cachedDb = undefined;
+  delete globalForDb.__nextHonoPgPool;
+  delete globalForDb.__nextHonoDrizzleDb;
+  await existing.end();
+}
+
+/**
  * Lazy proxy delegating property access to `getDb()` on first runtime use.
  */
 export const db: Database = new Proxy({} as Database, {

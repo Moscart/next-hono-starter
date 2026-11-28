@@ -7,10 +7,20 @@ import type { AppEnv } from "@/server/types";
 import { updateProfileSchema } from "@/shared/schemas/auth.schema";
 import { getAuth } from "./auth";
 import { updateUserProfile, type UpdateUserProfileFn } from "./auth.adapter";
+// @strip:rbac:start
+import {
+  extractRequestedTenantId,
+  rbacService,
+  type GetMeRbacStateFn,
+} from "@/server/modules/rbac/rbac.service";
+// @strip:rbac:end
 
 export interface AuthRoutesDeps {
   handleAuthRequest?: (request: Request) => Promise<Response>;
   updateUserProfile?: UpdateUserProfileFn;
+  // @strip:rbac:start
+  getMeRbacState?: GetMeRbacStateFn;
+  // @strip:rbac:end
 }
 
 export function createAuthRoutes(deps: AuthRoutesDeps = {}) {
@@ -18,6 +28,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}) {
     deps.handleAuthRequest ??
     ((request: Request) => getAuth().handler(request));
   const updateProfile = deps.updateUserProfile ?? updateUserProfile;
+  // @strip:rbac:start
+  const getMeRbacState = deps.getMeRbacState ?? rbacService.getMeRbacState;
+  // @strip:rbac:end
 
   return new Hono<AppEnv>()
     .all("/auth/*", (c) => handleAuthRequest(c.req.raw))
@@ -45,11 +58,17 @@ export function createAuthRoutes(deps: AuthRoutesDeps = {}) {
       // @strip:tenant:end
 
       // @strip:rbac:start
-      // Task 5 wires rbacService.getMeRbacState(...) here.
+      const rbacState = await getMeRbacState(
+        user.id,
+        extractRequestedTenantId(c.req.raw.headers),
+      );
       // @strip:rbac:end
 
       return c.json({
         user,
+        // @strip:rbac:start
+        ...rbacState,
+        // @strip:rbac:end
       });
     })
     .patch(
